@@ -13,9 +13,11 @@ jobs:
         with: { repository: aris-radio/lib-protoarisr-c, path: lib-protoarisr-c }
       - uses: actions/checkout@v4
         with: { repository: aris-radio/lib-arisr-c, path: lib-arisr-c }
+      - uses: actions/checkout@v4
+        with: { repository: aris-radio/documentation, path: documentation }
       - name: The branch with the same name, in the neighbours that have it
         env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
-        run: for r in firmware-core lib-protoarisr-c lib-arisr-c; do if git -C $r fetch -q --depth 1 origin "refs/heads/$BRANCH"; then git -C $r checkout -q FETCH_HEAD; fi; git -C $r log -1 --format="$r %h %s"; done
+        run: for r in firmware-core lib-protoarisr-c lib-arisr-c documentation; do if git -C $r fetch -q --depth 1 origin "refs/heads/$BRANCH"; then git -C $r checkout -q FETCH_HEAD; fi; git -C $r log -1 --format="$r %h %s"; done
       - name: Build, for the board and for the emulator
         run: |
           docker run --rm -v "$PWD":/w -w /w/firmware-esp32 espressif/idf:v5.4.2 bash -c "git config --global --add safe.directory '*' && ./BUILD.sh && ./BUILD.sh emulated"
@@ -28,6 +30,8 @@ jobs:
           echo "fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815  $F" | sha256sum -c
           tar xJf $F
           QEMU=$PWD/qemu/bin/qemu-system-xtensa firmware-core/emulation/run.sh esp32s3 firmware-esp32/build-emulated
+      - name: The conformance examination
+        run: QEMU=$PWD/qemu/bin/qemu-system-xtensa python3 documentation/conformance/conformance.py -- python3 firmware-core/emulation/conformance_esp32s3.py firmware-esp32/build-emulated
       - uses: actions/upload-artifact@v4
         with: { name: firmware-esp32, path: "firmware-esp32/bin/*.*" }
   release:                              # a tag such as v2.1.0 publishes what has just passed the tests
