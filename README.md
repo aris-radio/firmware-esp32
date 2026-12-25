@@ -16,7 +16,7 @@ the limits of the board, its memory map and its build, with ESP-IDF 5.
 
 ```bash
 pip install esptool
-python3 -m esptool --chip esp32s3 --port /dev/ttyUSB0 write_flash 0x0 arisr-heltec-v3-v2.4.2-full.bin
+python3 -m esptool --chip esp32s3 --port /dev/ttyUSB0 write_flash 0x0 arisr-heltec-v3-v2.4.3-full.bin
 ```
 
 If it does not connect: hold `PRG`, press and release `RST`, let go of `PRG`, and repeat the line.
