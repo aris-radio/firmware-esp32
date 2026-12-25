@@ -1,0 +1,56 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  build:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository    # not twice
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: firmware-esp32 }
+      - uses: actions/checkout@v4
+        with: { repository: aris-radio/firmware-core, path: firmware-core }
+      - uses: actions/checkout@v4
+        with: { repository: aris-radio/lib-protoarisr-c, path: lib-protoarisr-c }
+      - uses: actions/checkout@v4
+        with: { repository: aris-radio/lib-arisr-c, path: lib-arisr-c }
+      - name: The branch with the same name, in the neighbours that have it
+        env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
+        run: for r in firmware-core lib-protoarisr-c lib-arisr-c; do if git -C $r fetch -q --depth 1 origin "refs/heads/$BRANCH"; then git -C $r checkout -q FETCH_HEAD; fi; git -C $r log -1 --format="$r %h %s"; done
+      - name: Build, for the board and for the emulator
+        run: |
+          docker run --rm -v "$PWD":/w -w /w/firmware-esp32 espressif/idf:v5.4.2 bash -c "git config --global --add safe.directory '*' && ./BUILD.sh && ./BUILD.sh emulated"
+          sudo chown -R "$USER" firmware-esp32
+      - run: sudo apt-get update && sudo apt-get install -y python3-serial libsdl2-2.0-0 libslirp0 libgcrypt20 libpixman-1-0
+      - name: Two emulated boards
+        run: |
+          F=qemu-xtensa-softmmu-esp_develop_9.2.2_20261109-x86_64-linux-gnu.tar.xz
+          curl -sLO https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/$F
+          echo "fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815  $F" | sha256sum -c
+          tar xJf $F
+          QEMU=$PWD/qemu/bin/qemu-system-xtensa firmware-core/emulation/run.sh esp32s3 firmware-esp32/build-emulated
+      - uses: actions/upload-artifact@v4
+        with: { name: firmware-esp32, path: "firmware-esp32/bin/*.*" }
+  release:                              # a tag such as v2.1.0 publishes what has just passed the tests
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: firmware-esp32, path: bin }
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          cd bin
+          sha256sum *.bin *.elf > SHA256SUMS
+          {
+            echo "Tested in an emulator that has no pins for the radio, **not on a physical board yet**. For the Heltec WiFi LoRa 32 V3."
+            echo
+            echo "* \`full\`: the first time, from address 0x0. It erases the configuration."
+            echo "* \`update\`: over another version of ARIS, from 0x10000. It keeps the configuration."
+            echo
+            echo "Libraries at the time of publishing:"
+            for r in firmware-core:main lib-protoarisr-c:master; do
+              echo "* ${r%:*} $(gh api repos/aris-radio/${r%:*}/commits/${r#*:} -q .sha)"
+            done
+          } > ../notes.md
+          gh release create "$GITHUB_REF_NAME" *.bin *.elf SHA256SUMS --prerelease --title "$GITHUB_REF_NAME" --notes-file ../notes.md

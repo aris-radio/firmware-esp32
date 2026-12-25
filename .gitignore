@@ -1,0 +1,6 @@
+build*/
+bin/
+sdkconfig
+sdkconfig.old
+lib/firmware-core/
+lib/lib-protoarisr-c/

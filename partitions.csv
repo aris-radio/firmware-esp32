@@ -1,0 +1,4 @@
+# The configuration goes before the program: loading another version keeps it
+# name, type, subtype, offset,  size
+aris,   data, 0x40,    0x9000,  0x2000
+app,    app,  factory, 0x10000, 1M
